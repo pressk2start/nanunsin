@@ -159,21 +159,7 @@ MONITORING_MARKETS = set()
 _MONITOR_LOCK = threading.RLock()
 
 # ==== Exit Control (anti-whipsaw) ====
-WARMUP_SEC = 5
-HARD_STOP_DD = 0.015
-EXIT_DEBOUNCE_SEC = 8
-EXIT_DEBOUNCE_N = 2
 RECHECK_SEC = 5  # 모니터링 재확인 간격
-
-# 트레일링 손절
-TRAIL_ARM_GAIN = 0.005  # 0.5% 수익에서 트레일링 시작
-TRAIL_ATR_MULT = 1.25
-TRAIL_DISTANCE_MIN = 0.008  # 0.8% 최소 거리
-
-# 스파이크 복구 설정
-SPIKE_RECOVERY_WINDOW = 3
-SPIKE_RECOVERY_MIN_BUY = 0.60
-CTX_EXIT_THRESHOLD = 3
 
 # =========================
 # ⏰ 거래량 둔화 + 시간 기반 퇴장 전략 (완화 버전)
@@ -297,23 +283,6 @@ class ExitConfig:
 # 🔧 설정 인스턴스 생성
 # =========================
 exit_config = ExitConfig(EXIT_PROFILE)
-
-# =========================
-# 🔄 기존 전역변수와의 호환성 유지 (점진적 마이그레이션)
-# =========================
-# NOTE: 기존 코드와의 호환성을 위해 일시적으로 전역변수 설정
-# 추후 모든 코드를 exit_config 사용으로 마이그레이션
-
-WARMUP_SEC = exit_config.warmup_sec
-HARD_STOP_DD = exit_config.hard_stop_dd
-EXIT_DEBOUNCE_SEC = exit_config.exit_debounce_sec
-EXIT_DEBOUNCE_N = exit_config.exit_debounce_n
-TRAIL_ARM_GAIN = exit_config.trail_arm_gain
-TRAIL_ATR_MULT = exit_config.trail_atr_mult
-TRAIL_DISTANCE_MIN = exit_config.trail_distance_min
-SPIKE_RECOVERY_WINDOW = exit_config.spike_recovery_window
-SPIKE_RECOVERY_MIN_BUY = exit_config.spike_recovery_min_buy
-CTX_EXIT_THRESHOLD = exit_config.ctx_exit_threshold
 
 print(f"[EXIT_CONFIG] 초기화 완료: {exit_config}")
 
@@ -1062,10 +1031,10 @@ def update_trailing_stop(m, current_price, best_price, entry_price, atr_value):
     gain_pct = (best_price / entry_price - 1.0)
 
     # 트레일링 활성화 조건
-    if gain_pct >= TRAIL_ARM_GAIN:
+    if gain_pct >= exit_config.trail_arm_gain:
         # ATR 기반 트레일링 거리
-        atr_distance = (atr_value / best_price) * TRAIL_ATR_MULT
-        trail_distance = max(TRAIL_DISTANCE_MIN, atr_distance)
+        atr_distance = (atr_value / best_price) * exit_config.trail_atr_mult
+        trail_distance = max(exit_config.trail_distance_min, atr_distance)
 
         new_stop = best_price * (1 - trail_distance)
         current_stop = pos["stop"]
@@ -1379,7 +1348,7 @@ def monitor_position_enhanced(m, entry_price, pre, tight_mode=False):
                 return
 
             # === 6) 가격이 너무 오래 역행하면 손절 =================
-            if time.time() - warmup_start > WARMUP_SEC:
+            if time.time() - warmup_start > exit_config.warmup_sec:
                 if current_price < prev_price and trend < 0:
                     close_auto_position(
                         m,
